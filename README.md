@@ -19,26 +19,73 @@ O projeto integra hardware simulado (ESP32 no Wokwi), mensageria MQTT, orquestra
 
 ## 🏗️ Arquitetura e Stack Tecnológica
 
-```text
-[ESP32 1 - Sensores (Wokwi)] ──(MQTT)──▶ [HiveMQ Broker] ──▶ [Node-RED (Orquestrador)]
-                                                                 │       │        ▲
-[ESP32 2 - Atuadores (Wokwi)] ◀─(MQTT)── [HiveMQ Broker] ◀───────┘       │        │ (HTTP GET)
-                                                                         ▼        │
-                                                    [InfluxDB Cloud Serverless]  [API Open-Meteo]
-                                                                 │
-                                                             (SQL API)
-                                                                 ▼
-                                                          [Grafana Cloud]
-```
+![Arquitetura do Mackestacionamento: dois nós de setor idênticos, broker MQTT, Node-RED, Open-Meteo, InfluxDB e Grafana](Docs/img/arquitetura.png)
 
 | Camada | Tecnologia / Serviço | Papel no Projeto |
 | :--- | :--- | :--- |
-| **Hardware (Simulado)** | 2x ESP32 (Wokwi) | **ESP32 1:** Sensores das 4 vagas e catraca.<br>**ESP32 2:** Atuadores de iluminação (Setores A/B) e semáforo de acesso. |
+| **Hardware (Simulado)** | 2x ESP32 idênticos (Wokwi) | Um **nó por setor**, com sensores e atuadores no mesmo dispositivo: botões de entrada, saída e das 2 vagas do setor; LEDs da iluminação do setor e do semáforo de acesso. |
+| **Conectividade** | Wi-Fi integrado do ESP32 | Rede virtual `Wokwi-GUEST` (aberta, canal 6), que dá saída para a internet. |
 | **Mensageria** | MQTT (HiveMQ Public Cloud) | Transporte leve de telemetria e comandos (`broker.hivemq.com:1883`). |
 | **Orquestração** | Node-RED | Regras de negócio, `trigger` de 60s, cálculo de kWh (`tick` de 15s) e consumo da API Open-Meteo. |
 | **API Externa** | Open-Meteo | Contexto solar de São Paulo (`sunrise`, `sunset`, `is_day`). |
 | **Banco de Dados** | InfluxDB Cloud Serverless (AWS) | Persistência de séries temporais no bucket `estacionamento_inteligente` com consultas em **SQL**. |
 | **Visualização** | Grafana Cloud | Dashboard unificado com 7 painéis divididos em 2 seções (*Vagas* e *Eficiência Energética e Contexto*). |
+
+---
+
+## 🔌 Dispositivo: nó de setor
+
+Os dois ESP32 usam **o mesmo circuito e o mesmo firmware** ([`ESP32/No-Setor-Wokwi.ino`](ESP32/No-Setor-Wokwi.ino)). Cada nó fica em um setor do estacionamento e reúne os sensores e os atuadores daquele setor; uma chave no GPIO4, lida na inicialização, define qual setor o nó atende.
+
+![Ligações do nó de setor: quatro botões e uma chave seletora como entradas, três LEDs como saídas](Docs/img/ligacoes-no-setor.png)
+
+| Chave (GPIO4) | Setor | Vagas | Assina | Identificador |
+| :--- | :--- | :--- | :--- | :--- |
+| Aberta (HIGH) | A | `V1`, `V2` | `atuador/setorA`, `atuador/acesso` | `esp32_setor_A` |
+| Em GND (LOW) | B | `V3`, `V4` | `atuador/setorB`, `atuador/acesso` | `esp32_setor_B` |
+
+Por que um nó por setor, e não um dispositivo só de sensores e outro só de atuadores:
+
+* **Sensores e atuadores do mesmo setor ficam fisicamente juntos**, então compartilham um microcontrolador em vez de exigir dois.
+* **Expansão por replicação:** um setor novo é mais um nó igual, com outra posição da chave (ou outro perfil no firmware), sem redesenhar o circuito.
+* **Falha isolada:** se um nó cai, o outro setor continua monitorando e atuando. Sem broker por mais de 10 s, o nó acende a iluminação do próprio setor (estado seguro).
+
+### Conexão Wi-Fi
+
+O ESP32 já tem rádio Wi-Fi 802.11 b/g/n integrado, portanto **não há módulo de rede externo** (como seria um ESP-01 ligado a um Arduino). No Wokwi, o firmware se associa em modo estação ao ponto de acesso virtual `Wokwi-GUEST` (aberto, canal 6), recebe um IP por DHCP e sai para a internet pelo gateway do simulador. Sobre essa conexão TCP/IP, a biblioteca `PubSubClient` abre a sessão MQTT com o broker. Em um ESP32 físico, a única mudança seria trocar o SSID e a senha pelos da rede local.
+
+### Tópicos MQTT
+
+Prefixo: `Mackestacionamento/`
+
+| Tópico | Sentido | Payload |
+| :--- | :--- | :--- |
+| `sensor/catraca` | nó → Node-RED | `{"dispositivo":"esp32_setor_A","tipo_evento":"entrada","vaga":null,"estado":1,"sequencia":12}` |
+| `sensor/vagas` | nó → Node-RED | `{"dispositivo":"esp32_setor_B","tipo_evento":"mudanca_vaga","vaga":"V3","setor":"B","estado":1,"sequencia":7}` |
+| `atuador/setorA`, `atuador/setorB` | Node-RED → nó | `1` / `0` (iluminação complementar do setor) |
+| `atuador/acesso` | Node-RED → nós | `LIVRE` / `LOTADO` (com `Retain`) |
+
+A `sequencia` é contada **por dispositivo**: um evento é identificado pelo par `dispositivo` + `sequencia`.
+
+---
+
+## 🌤️ API Externa (Open-Meteo)
+
+A [Open-Meteo](https://open-meteo.com/en/docs) é uma API REST pública de dados meteorológicos, sem chave de acesso. O Node-RED a consulta por `HTTP GET` e recebe JSON com o nascer e o pôr do sol do dia e o indicador dia/noite para as coordenadas de São Paulo:
+
+```text
+GET https://api.open-meteo.com/v1/forecast?latitude=-23.55&longitude=-46.63&daily=sunrise,sunset&current=is_day&timezone=America/Sao_Paulo
+```
+
+Campos usados da resposta:
+
+| Campo | Significado | Vira no InfluxDB (`contexto_api`) |
+| :--- | :--- | :--- |
+| `daily.sunrise[0]` | Horário do nascer do sol | `nascer_sol` |
+| `daily.sunset[0]` | Horário do pôr do sol | `por_sol` |
+| `current.is_day` | `1` de dia, `0` à noite | `classe_dia_noite` (`dia` / `noite`) |
+
+Esse contexto aparece no dashboard ao lado dos dados de energia, para o gestor relacionar consumo e período do dia. A consulta roda em um **fluxo isolado**: se a API ficar fora do ar, o monitoramento das vagas e o acionamento da iluminação continuam funcionando. A API **não** substitui um sensor de luminosidade interno e não desliga a iluminação mínima de segurança.
 
 ---
 
@@ -66,14 +113,16 @@ Durante a validação ponta a ponta da prova de conceito, o sistema apresentou o
 
 ---
 
-## 📂 Estrutura Sugerida do Repositório
+## 📂 Estrutura do Repositório
 
 ```text
-├── esp32-sensores/        # Código C++ (.ino) e diagram.json do ESP32 1 (Wokwi)
-├── esp32-atuadores/       # Código C++ (.ino) e diagram.json do ESP32 2 (Wokwi)
-├── node-red/              # Fluxo exportado (flows.json) com regras e integração InfluxDB/Open-Meteo
-├── grafana/               # JSON do dashboard unificado e queries SQL
-├── docs/                  # Artigo acadêmico, diagramas e capturas de tela
+├── ESP32/
+│   ├── No-Setor-Wokwi.ino   # Firmware único do nó de setor (sensores + atuadores)
+│   ├── diagram.json         # Circuito do Wokwi (igual nos dois nós)
+│   └── libraries.txt        # Biblioteca usada no Wokwi (PubSubClient)
+├── node-red/                # Fluxo exportado com regras e integração InfluxDB/Open-Meteo
+├── Grafana/                 # JSON do dashboard unificado e queries SQL
+├── Docs/                    # Artigo acadêmico e imagens (Docs/img)
 └── README.md
 ```
 
@@ -82,14 +131,16 @@ Durante a validação ponta a ponta da prova de conceito, o sistema apresentou o
 ## 🚀 Como Reproduzir o Projeto
 
 1. **Simulação (Wokwi):**
-   * Abra os projetos `esp32-sensores` e `esp32-atuadores` no [Wokwi](https://wokwi.com/) e inicie ambas as simulações.
+   * Crie **dois** projetos ESP32 no [Wokwi](https://wokwi.com/). Em cada um, cole o conteúdo de `ESP32/No-Setor-Wokwi.ino` no `sketch.ino`, o de `ESP32/diagram.json` no `diagram.json` e adicione a biblioteca `PubSubClient`.
+   * Em um dos projetos, mude a chave seletora para a posição que liga o GPIO4 ao GND: esse passa a ser o nó do **Setor B**. O outro fica como **Setor A**.
+   * Inicie as duas simulações. O monitor serial mostra o setor assumido (`=== No do Setor A ...` / `=== No do Setor B ...`).
 2. **Orquestração (Node-RED):**
-   * Importe o arquivo `node-red/flows.json` na sua instância do Node-RED.
+   * Importe o arquivo `node-red/fluxo.json` na sua instância do Node-RED.
    * Configure as credenciais do seu bucket `estacionamento_inteligente` (URL, Token e Organização) nos 5 nós `influxdb out`.
    * Clique em **Deploy** e dispare o `inject` da Open-Meteo para a primeira leitura solar.
 3. **Visualização (Grafana):**
    * Configure o Data Source do **InfluxDB** utilizando **SQL** como linguagem de consulta.
-   * Importe o dashboard em `grafana/` (as consultas SQL já estão configuradas sem a macro `$__timeFilter` e utilizam a transformação `Partition by values` para segmentação por tags).
+   * Importe o dashboard em `Grafana/` (as consultas SQL já estão configuradas sem a macro `$__timeFilter` e utilizam a transformação `Partition by values` para segmentação por tags).
    * Ative o *auto-refresh* (ex.: `5s`) e interaja com os botões no Wokwi para acompanhar as atualizações em tempo real.
 
 ---
