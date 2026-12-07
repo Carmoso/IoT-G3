@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "author": "Mackestacionamento",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 137, "left": 0, "attrs": {} },
+    { "type": "wokwi-slide-switch", "id": "v1", "top": 55, "left": -331, "attrs": {} },
+    { "type": "wokwi-slide-switch", "id": "v2", "top": 55, "left": -198, "attrs": {} },
+    { "type": "wokwi-slide-switch", "id": "v3", "top": 55, "left": 236, "attrs": {} },
+    { "type": "wokwi-slide-switch", "id": "v4", "top": 55, "left": 369, "attrs": {} },
+    {
+      "type": "wokwi-relay-module",
+      "id": "relea",
+      "top": 192.2,
+      "left": -278.4,
+      "attrs": { "transistor": "pnp" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "luza",
+      "top": -61.2,
+      "left": -245.8,
+      "attrs": { "color": "white" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "rluza",
+      "top": -13,
+      "left": -280,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-relay-module",
+      "id": "releb",
+      "top": 190,
+      "left": 284,
+      "attrs": { "transistor": "pnp" }
+    },
+    { "type": "wokwi-led", "id": "luzb", "top": -62, "left": 318, "attrs": { "color": "white" } },
+    {
+      "type": "wokwi-resistor",
+      "id": "rluzb",
+      "top": -13,
+      "left": 287,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "rotulo0",
+      "top": -106,
+      "left": -275,
+      "attrs": { "text": "SETOR A" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "rotulo1",
+      "top": -106,
+      "left": 292,
+      "attrs": { "text": "SETOR B" }
+    },
+    { "type": "wokwi-text", "id": "rotulo2", "top": 25, "left": -324, "attrs": { "text": "V1" } },
+    { "type": "wokwi-text", "id": "rotulo3", "top": 25, "left": -191, "attrs": { "text": "V2" } },
+    { "type": "wokwi-text", "id": "rotulo4", "top": 25, "left": 243, "attrs": { "text": "V3" } },
+    { "type": "wokwi-text", "id": "rotulo5", "top": 25, "left": 376, "attrs": { "text": "V4" } },
+    {
+      "type": "wokwi-text",
+      "id": "rotulo6",
+      "top": 258,
+      "left": -275,
+      "attrs": { "text": "RELÉ A" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "rotulo7",
+      "top": 258,
+      "left": 292,
+      "attrs": { "text": "RELÉ B" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "esp:25", "v1:2", "#36a68b", [ "h-146", "*", "v24" ] ],
+    [ "esp:26", "v2:2", "#36a68b", [ "h-86", "*", "v40" ] ],
+    [ "esp:27", "v3:2", "#36a68b", [ "h-30", "v-136", "*", "v36" ] ],
+    [ "esp:14", "v4:2", "#36a68b", [ "h-49", "v-166", "*", "v19" ] ],
+    [ "v1:3", "v2:3", "#778493", [ "v60", "*", "v60" ] ],
+    [ "v3:3", "v4:3", "#778493", [ "v60", "*", "v60" ] ],
+    [ "v1:3", "relea:GND", "#778493", [ "h-32", "v103", "*", "h-19" ] ],
+    [ "v4:3", "releb:GND", "#778493", [ "h41", "v103", "*", "h-18" ] ],
+    [ "esp:18", "relea:IN", "#4f99d9", [ "h28", "v139", "*", "v77", "h-29" ] ],
+    [ "esp:19", "releb:IN", "#4f99d9", [ "h53", "*", "h-22" ] ],
+    [ "esp:5V", "relea:VCC", "#dc5555", [ "h-21", "v19", "*", "v80" ] ],
+    [ "esp:GND.1", "relea:GND", "#778493", [ "h-34", "v47", "*", "v94", "h-17" ] ],
+    [ "esp:5V", "releb:VCC", "#dc5555", [ "h-13", "v61", "*", "v125", "h-22" ] ],
+    [ "esp:GND.1", "releb:GND", "#778493", [ "h-26", "v81", "*", "v141", "h-12" ] ],
+    [ "relea:VCC", "relea:COM", "#dc5555", [ "v48", "*", "v48" ] ],
+    [ "relea:NO", "rluza:1", "#d89b46", [ "h30", "*", "v30" ] ],
+    [ "rluza:2", "luza:A", "#e4d5a0", [] ],
+    [ "luza:C", "relea:GND", "#778493", [ "h-16", "v38", "*", "h-9" ] ],
+    [ "releb:VCC", "releb:COM", "#dc5555", [ "v48", "*", "v48" ] ],
+    [ "releb:NO", "rluzb:1", "#d89b46", [ "h30", "*", "v30" ] ],
+    [ "rluzb:2", "luzb:A", "#e4d5a0", [] ],
+    [ "luzb:C", "releb:GND", "#778493", [ "h-16", "v38", "*", "h-9" ] ]
+  ],
+  "dependencies": {}
+}
