@@ -1,0 +1,525 @@
+[
+    {
+        "id": "c79691b2f894401e",
+        "type": "tab",
+        "label": "Flow 7",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "b4280341594184cd",
+        "type": "mqtt in",
+        "z": "c79691b2f894401e",
+        "name": "",
+        "topic": "Mackestacionamento/sensor/vagas",
+        "qos": "2",
+        "datatype": "json",
+        "broker": "51ee6a90564b075b",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 260,
+        "y": 340,
+        "wires": [
+            [
+                "09243afece266cb9"
+            ]
+        ]
+    },
+    {
+        "id": "0520bad7a01df424",
+        "type": "mqtt in",
+        "z": "c79691b2f894401e",
+        "name": "",
+        "topic": "Mackestacionamento/sensor/catraca",
+        "qos": "2",
+        "datatype": "json",
+        "broker": "51ee6a90564b075b",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 200,
+        "y": 400,
+        "wires": [
+            [
+                "09243afece266cb9"
+            ]
+        ]
+    },
+    {
+        "id": "09243afece266cb9",
+        "type": "function",
+        "z": "c79691b2f894401e",
+        "name": "function 3",
+        "func": "// ===== RN-01: Validação do JSON e descarte de duplicados =====\nconst dados = msg.payload;\n\nif (\n    !dados ||\n    typeof dados !== \"object\" ||\n    !dados.dispositivo ||\n    !dados.tipo_evento ||\n    typeof dados.sequencia !== \"number\"\n) {\n    node.warn(\"[RN-01] Evento malformado descartado.\");\n    return null;\n}\n\nconst chaveSeq = \"ultima_seq_\" + dados.dispositivo;\nconst ultimaSeq = flow.get(chaveSeq) || 0;\n\nif (dados.sequencia === ultimaSeq && dados.sequencia !== 1) {\n    node.warn(\"[RN-01] Evento duplicado descartado (seq=\" + dados.sequencia + \").\");\n    return null;\n}\nflow.set(chaveSeq, dados.sequencia);\n\n// ===== Memória do fluxo =====\nlet vagas = flow.get(\"vagas\") || { V1: 0, V2: 0, V3: 0, V4: 0 };\nlet catraca = flow.get(\"catraca\") || { entradas: 0, saidas: 0 };\n\nlet acionarSetorA = null;\nlet acionarSetorB = null;\nlet msgAcesso = null;\nlet msgInfluxVagas = null;\nlet msgInfluxCatraca = null;\n\n// ===== RN-02, RN-04 e RN-05: Eventos de Vagas =====\nif (dados.tipo_evento === \"mudanca_vaga\" && dados.vaga in vagas) {\n    vagas[dados.vaga] = dados.estado ? 1 : 0;\n    flow.set(\"vagas\", vagas);\n\n    if (dados.vaga === \"V1\" || dados.vaga === \"V2\") {\n        acionarSetorA = { payload: \"1\" };\n    } else if (dados.vaga === \"V3\" || dados.vaga === \"V4\") {\n        acionarSetorB = { payload: \"1\" };\n    }\n\n    const ocupadas = vagas.V1 + vagas.V2 + vagas.V3 + vagas.V4;\n    const disponiveis = 4 - ocupadas;\n    msgAcesso = { payload: (ocupadas === 4) ? \"LOTADO\" : \"LIVRE\" };\n\n    // Medição: eventos_vagas (Tabela 3)\n    msgInfluxVagas = {\n        payload: [\n            {\n                ocupada: vagas[dados.vaga],\n                tipo_evento: dados.tipo_evento,\n                sequencia: dados.sequencia,\n                vagas_disponiveis: disponiveis,\n                vagas_ocupadas: ocupadas\n            },\n            {\n                dispositivo: dados.dispositivo,\n                vaga: dados.vaga\n            }\n        ]\n    };\n}\n\n// ===== RN-03 e RN-05: Eventos de Catraca =====\nelse if (dados.tipo_evento === \"entrada\" || dados.tipo_evento === \"saida\") {\n    if (dados.tipo_evento === \"entrada\") catraca.entradas++;\n    if (dados.tipo_evento === \"saida\") catraca.saidas++;\n    flow.set(\"catraca\", catraca);\n\n    acionarSetorA = { payload: \"1\" };\n    acionarSetorB = { payload: \"1\" };\n\n    // Medição: fluxo_catraca (Tabela 3)\n    msgInfluxCatraca = {\n        payload: [\n            {\n                evento: 1,\n                entradas_acum: catraca.entradas,\n                saidas_acum: catraca.saidas\n            },\n            {\n                dispositivo: dados.dispositivo,\n                direcao: dados.tipo_evento\n            }\n        ]\n    };\n}\n\n// 1: Trigger A | 2: Trigger B | 3: Acesso | 4: Influx Vagas | 5: Influx Catraca\nreturn [acionarSetorA, acionarSetorB, msgAcesso, msgInfluxVagas, msgInfluxCatraca];",
+        "outputs": 5,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 480,
+        "y": 380,
+        "wires": [
+            [
+                "e25b663296cb67bc"
+            ],
+            [
+                "e35f19374f52f29d"
+            ],
+            [
+                "c2c993b53b6e21f3",
+                "8775b9ce4ca6f9e3"
+            ],
+            [
+                "c463988e7313836a"
+            ],
+            [
+                "d2d8a6086b363ac9"
+            ]
+        ]
+    },
+    {
+        "id": "e8762df14e789fff",
+        "type": "mqtt out",
+        "z": "c79691b2f894401e",
+        "name": "",
+        "topic": "Mackestacionamento/atuador/setorB",
+        "qos": "",
+        "retain": "true",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "51ee6a90564b075b",
+        "x": 1070,
+        "y": 300,
+        "wires": []
+    },
+    {
+        "id": "c2c993b53b6e21f3",
+        "type": "mqtt out",
+        "z": "c79691b2f894401e",
+        "name": "",
+        "topic": "Mackestacionamento/atuador/acesso",
+        "qos": "",
+        "retain": "true",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "51ee6a90564b075b",
+        "x": 1070,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "76011038b8751930",
+        "type": "mqtt out",
+        "z": "c79691b2f894401e",
+        "name": "",
+        "topic": "Mackestacionamento/atuador/setorA",
+        "qos": "",
+        "retain": "true",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "51ee6a90564b075b",
+        "x": 1070,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "e25b663296cb67bc",
+        "type": "trigger",
+        "z": "c79691b2f894401e",
+        "name": "",
+        "op1": "1",
+        "op2": "0",
+        "op1type": "str",
+        "op2type": "str",
+        "duration": "60",
+        "extend": true,
+        "overrideDelay": false,
+        "units": "s",
+        "reset": "",
+        "bytopic": "all",
+        "topic": "topic",
+        "outputs": 1,
+        "x": 750,
+        "y": 240,
+        "wires": [
+            [
+                "76011038b8751930",
+                "26797517afa73cce"
+            ]
+        ]
+    },
+    {
+        "id": "e35f19374f52f29d",
+        "type": "trigger",
+        "z": "c79691b2f894401e",
+        "name": "",
+        "op1": "1",
+        "op2": "0",
+        "op1type": "str",
+        "op2type": "str",
+        "duration": "60",
+        "extend": true,
+        "overrideDelay": false,
+        "units": "s",
+        "reset": "",
+        "bytopic": "all",
+        "topic": "topic",
+        "outputs": 1,
+        "x": 750,
+        "y": 300,
+        "wires": [
+            [
+                "e8762df14e789fff",
+                "6b37c2df38cdfc51"
+            ]
+        ]
+    },
+    {
+        "id": "c463988e7313836a",
+        "type": "influxdb out",
+        "z": "c79691b2f894401e",
+        "influxdb": "e3a85c6cf57fb90e",
+        "name": "",
+        "measurement": "eventos_vagas",
+        "precision": "",
+        "retentionPolicy": "",
+        "database": "database",
+        "precisionV18FluxV20": "ms",
+        "retentionPolicyV18Flux": "",
+        "org": "Mackenzie",
+        "bucket": "estacionamento_inteligente",
+        "x": 810,
+        "y": 520,
+        "wires": []
+    },
+    {
+        "id": "d2d8a6086b363ac9",
+        "type": "influxdb out",
+        "z": "c79691b2f894401e",
+        "influxdb": "e3a85c6cf57fb90e",
+        "name": "",
+        "measurement": "fluxo_catraca",
+        "precision": "",
+        "retentionPolicy": "",
+        "database": "database",
+        "precisionV18FluxV20": "ms",
+        "retentionPolicyV18Flux": "",
+        "org": "Mackenzie",
+        "bucket": "estacionamento_inteligente",
+        "x": 810,
+        "y": 580,
+        "wires": []
+    },
+    {
+        "id": "fd1d1cecbfd0e1b6",
+        "type": "influxdb out",
+        "z": "c79691b2f894401e",
+        "influxdb": "e3a85c6cf57fb90e",
+        "name": "",
+        "measurement": "iluminacao",
+        "precision": "",
+        "retentionPolicy": "",
+        "database": "database",
+        "precisionV18FluxV20": "ms",
+        "retentionPolicyV18Flux": "",
+        "org": "Mackenzie",
+        "bucket": "estacionamento_inteligente",
+        "x": 1760,
+        "y": 320,
+        "wires": []
+    },
+    {
+        "id": "00874a68f401c742",
+        "type": "influxdb out",
+        "z": "c79691b2f894401e",
+        "influxdb": "e3a85c6cf57fb90e",
+        "name": "",
+        "measurement": "energia_estimada",
+        "precision": "",
+        "retentionPolicy": "",
+        "database": "database",
+        "precisionV18FluxV20": "ms",
+        "retentionPolicyV18Flux": "",
+        "org": "Mackenzie",
+        "bucket": "estacionamento_inteligente",
+        "x": 1780,
+        "y": 400,
+        "wires": []
+    },
+    {
+        "id": "26797517afa73cce",
+        "type": "change",
+        "z": "c79691b2f894401e",
+        "name": "changeA",
+        "rules": [
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "setorA",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 980,
+        "y": 180,
+        "wires": [
+            [
+                "f68895adfa511e6c"
+            ]
+        ]
+    },
+    {
+        "id": "6b37c2df38cdfc51",
+        "type": "change",
+        "z": "c79691b2f894401e",
+        "name": "changeB",
+        "rules": [
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "setorB",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 980,
+        "y": 380,
+        "wires": [
+            [
+                "f68895adfa511e6c"
+            ]
+        ]
+    },
+    {
+        "id": "3147e23d08cd5430",
+        "type": "inject",
+        "z": "c79691b2f894401e",
+        "name": "",
+        "props": [
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "15",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "5",
+        "topic": "tick",
+        "x": 1110,
+        "y": 100,
+        "wires": [
+            [
+                "f68895adfa511e6c"
+            ]
+        ]
+    },
+    {
+        "id": "f68895adfa511e6c",
+        "type": "function",
+        "z": "c79691b2f894401e",
+        "name": "Calculo Energia kWh",
+        "func": "// Recupera ou inicializa o estado energético\nlet st = flow.get(\"energia_state\") || {\n    aA: 0,\n    aB: 0,\n    ultimoTs: Date.now(),\n    eConv: 0,         // kWh acumulado (referência 200W)\n    eInt: 0,          // kWh acumulado (inteligente)\n    tempoLigadoA: 0,  // segundos com complemento ligado no Setor A\n    tempoLigadoB: 0   // segundos com complemento ligado no Setor B\n};\n\nconst agora = Date.now();\nconst deltaSeg = (agora - st.ultimoTs) / 1000.0;\nconst deltaHoras = deltaSeg / 3600.0;\n\n// 1. Integra a energia do intervalo decorrido usando o estado anterior (RN-07 / RN-08)\nif (deltaHoras > 0) {\n    const pConv = 200.0; // 2 x (20W + 80W)\n    const pInt = 40.0 + 80.0 * (st.aA + st.aB);\n\n    st.eConv += (pConv * deltaHoras) / 1000.0;\n    st.eInt += (pInt * deltaHoras) / 1000.0;\n\n    if (st.aA === 1) st.tempoLigadoA += deltaSeg;\n    if (st.aB === 1) st.tempoLigadoB += deltaSeg;\n}\n\nst.ultimoTs = agora;\n\n// 2. Atualiza o estado do setor se a mensagem veio de um Trigger\nif (msg.topic === \"setorA\") {\n    st.aA = (String(msg.payload).trim() === \"1\") ? 1 : 0;\n} else if (msg.topic === \"setorB\") {\n    st.aB = (String(msg.payload).trim() === \"1\") ? 1 : 0;\n}\n\nflow.set(\"energia_state\", st);\n\n// 3. Calcula economia absoluta e percentual\nconst economiaKwh = st.eConv - st.eInt;\nconst economiaPct = (st.eConv > 0) ? (economiaKwh / st.eConv) * 100.0 : 0.0;\n\n// 4. Saída 1 -> Medição: iluminacao (Tabela 3)\nnode.send([\n    {\n        payload: [\n            {\n                complemento_ligado: st.aA,\n                potencia_modelada_w: 20 + 80 * st.aA,\n                tempo_ligado_s: Number(st.tempoLigadoA.toFixed(1))\n            },\n            { setor: \"A\", modo: \"inteligente\" }\n        ]\n    },\n    null\n]);\n\nnode.send([\n    {\n        payload: [\n            {\n                complemento_ligado: st.aB,\n                potencia_modelada_w: 20 + 80 * st.aB,\n                tempo_ligado_s: Number(st.tempoLigadoB.toFixed(1))\n            },\n            { setor: \"B\", modo: \"inteligente\" }\n        ]\n    },\n    null\n]);\n\n// 5. Saída 2 -> Medição: energia_estimada (Tabela 3)\n// Registro do cenário convencional\nnode.send([\n    null,\n    {\n        payload: [\n            {\n                energia_kwh_acumulada: Number(st.eConv.toFixed(6)),\n                economia_kwh: Number(economiaKwh.toFixed(6)),\n                economia_pct: Number(economiaPct.toFixed(2))\n            },\n            { setor: \"geral\", cenario: \"convencional\" }\n        ]\n    }\n]);\n\n// Registro do cenário inteligente\nnode.send([\n    null,\n    {\n        payload: [\n            {\n                energia_kwh_acumulada: Number(st.eInt.toFixed(6)),\n                economia_kwh: Number(economiaKwh.toFixed(6)),\n                economia_pct: Number(economiaPct.toFixed(2))\n            },\n            { setor: \"geral\", cenario: \"inteligente\" }\n        ]\n    }\n]);\n\nreturn null;",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1480,
+        "y": 360,
+        "wires": [
+            [
+                "fd1d1cecbfd0e1b6"
+            ],
+            [
+                "00874a68f401c742"
+            ]
+        ]
+    },
+    {
+        "id": "34d118b5423038a5",
+        "type": "inject",
+        "z": "c79691b2f894401e",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "3600",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "2",
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 290,
+        "y": 720,
+        "wires": [
+            [
+                "4e79660f48d44cd5"
+            ]
+        ]
+    },
+    {
+        "id": "4e79660f48d44cd5",
+        "type": "http request",
+        "z": "c79691b2f894401e",
+        "name": "",
+        "method": "GET",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "https://api.open-meteo.com/v1/forecast?current=is_day,cloud_cover&latitude=-23.5505&longitude=-46.6333&daily=sunrise,sunset&timezone=America/Sao_Paulo&forecast_days=1",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 530,
+        "y": 720,
+        "wires": [
+            [
+                "1e9f656e6334b9db"
+            ]
+        ]
+    },
+    {
+        "id": "76d8dc65643746dd",
+        "type": "influxdb out",
+        "z": "c79691b2f894401e",
+        "influxdb": "e3a85c6cf57fb90e",
+        "name": "",
+        "measurement": "contexto_api",
+        "precision": "",
+        "retentionPolicy": "",
+        "database": "database",
+        "precisionV18FluxV20": "ms",
+        "retentionPolicyV18Flux": "",
+        "org": "Mackenzie",
+        "bucket": "estacionamento_inteligente",
+        "x": 930,
+        "y": 720,
+        "wires": []
+    },
+    {
+        "id": "8775b9ce4ca6f9e3",
+        "type": "debug",
+        "z": "c79691b2f894401e",
+        "name": "debug 6",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1320,
+        "y": 580,
+        "wires": []
+    },
+    {
+        "id": "1e9f656e6334b9db",
+        "type": "function",
+        "z": "c79691b2f894401e",
+        "name": "function 4",
+        "func": "// Garante que o payload seja um objeto JSON\nconst dados = (typeof msg.payload === \"string\") ? JSON.parse(msg.payload) : msg.payload;\n\nif (!dados || !dados.daily || !dados.current) {\n    node.warn(\"Resposta inesperada da API Open-Meteo.\");\n    return null;\n}\n\n// Extrai apenas o horário (HH:MM) de nascer e pôr do sol\nconst nascerSol = dados.daily.sunrise[0].split(\"T\")[1];\nconst porSol = dados.daily.sunset[0].split(\"T\")[1];\nconst periodo = (dados.current.is_day === 1) ? \"dia\" : \"noite\";\n\n// Lê a cobertura de nuvens (0 a 100%) e aplica a regra do Sensor Virtual\nconst nebulosidade = dados.current.cloud_cover ?? 0;\nconst luzNaturalSuficiente = (dados.current.is_day === 1 && nebulosidade < 70);\nconst permitirIluminacao = luzNaturalSuficiente ? 0 : 1;\n\n// Formato [fields, tags] para a medição contexto_api no InfluxDB\nmsg.payload = [\n    {\n        nascer_sol: nascerSol,\n        por_sol: porSol,\n        classe_dia_noite: periodo,\n        nebulosidade_pct: nebulosidade,\n        permitir_iluminacao: permitirIluminacao\n    },\n    {\n        fonte: \"open-meteo\"\n    }\n];\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 700,
+        "y": 720,
+        "wires": [
+            [
+                "76d8dc65643746dd"
+            ]
+        ]
+    },
+    {
+        "id": "51ee6a90564b075b",
+        "type": "mqtt-broker",
+        "name": "hivemq",
+        "broker": "broker.hivemq.com",
+        "port": "1883",
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": 4,
+        "keepalive": 60,
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "e3a85c6cf57fb90e",
+        "type": "influxdb",
+        "hostname": "127.0.0.1",
+        "port": 8086,
+        "protocol": "http",
+        "database": "database",
+        "name": "Mackenzie",
+        "usetls": false,
+        "tls": "",
+        "influxdbVersion": "2.0",
+        "url": "https://us-east-1-1.aws.cloud2.influxdata.com",
+        "timeout": 10,
+        "rejectUnauthorized": true
+    },
+    {
+        "id": "d54f67b336ca3bb5",
+        "type": "global-config",
+        "env": [],
+        "modules": {
+            "node-red-contrib-influxdb": "0.7.0"
+        }
+    }
+]
