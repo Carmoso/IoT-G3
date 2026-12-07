@@ -1,103 +1,215 @@
-# Mackestacionamento
+# 🚗 Mackestacionamento — Estacionamento Inteligente com Eficiência Energética (ODS 7)
 
-## Visão geral
+Protótipo IoT de monitoramento de vagas, controle de acesso por cancelas e iluminação complementar sob demanda, desenvolvido com foco na **Meta 7.3 do ODS 7 (Eficiência Energética)** da ONU.
 
-O Mackestacionamento é um protótipo de IoT para **estacionamentos fechados**. Ele monitora quatro vagas, registra entradas e saídas de veículos e sinaliza se há espaço disponível. Para reduzir o consumo de energia, a iluminação complementar é acionada por 60 segundos quando há movimentação no setor. A iluminação mínima continua ligada.
+O sistema simula um andar de estacionamento dividido em dois setores (**Setor A** e **Setor B**), acionando a iluminação complementar apenas quando há movimentação nas vagas, combinando contexto climático externo (**Open-Meteo**) e comparando em tempo real o consumo energético e financeiro frente a um estacionamento convencional.
 
-[Abra a simulação no Wokwi](https://wokwi.com/projects/482231220830610433)
+🎥 **Vídeo de demonstração:** [Assista no YouTube](https://www.youtube.com/watch?v=OR7L6JaxHII)
 
-## Relação com a ODS 7
+👥 **Integrantes:** Ana Clara Soares([@Aclssilva](https://github.com/Aclssilva)), Eduardo Cardoso do Carmo([@Carmoso](https://github.com/Carmoso)) e Isadora Piloto([@Dora136](https://github.com/Dora136))
 
-A **ODS 7** busca ampliar o acesso a serviços de energia acessíveis, confiáveis, sustentáveis e modernos. O projeto se relaciona com a **meta 7.3**, que busca dobrar a taxa global de melhoria da eficiência energética até 2030. [Nações Unidas no Brasil — ODS 7](https://brasil.un.org/pt-br/sdgs/7)
+---
 
-Na simulação, comparamos dois cenários com a mesma iluminação mínima. No convencional, a iluminação complementar fica ligada o tempo todo. No inteligente, ela é ligada por demanda em cada setor. Estimamos o consumo em kWh usando a potência de referência e o tempo em que as luzes ficam ligadas. Nos testes do protótipo, a economia estimada foi de **77,6% a 78,0% em operação** e chegou a **80% em repouso**.
+## 🌍 Proposta ODS 7 e Apoio ao Gerenciamento
 
-## Arquitetura e fluxo de dados
+A proposta do **Mackestacionamento** ataca diretamente o desperdício de energia em estacionamentos convencionais, onde todas as luminárias permanecem acesas ininterruptamente independentemente da circulação de veículos. Alinhado à **Meta 7.3 do ODS 7** (dobrar a taxa global de melhoria da eficiência energética), o sistema opera em duas camadas:
 
-Um único ESP32 lê os botões que simulam as vagas e a catraca e controla os LEDs dos dois setores e da sinalização de acesso. O **Node-RED** recebe os eventos por MQTT e envia os comandos de iluminação e sinalização. Os dados ficam no **InfluxDB** e são exibidos no **Grafana**.
+1. **Iluminação complementar sob demanda (Redução de OPEX):** mantém uma iluminação mínima de segurança constante (**20 W por setor**, totalizando **40 W**) e aciona a iluminação complementar (**80 W por setor**) via relés apenas quando há movimentação real nas vagas daquela zona, por **60 segundos** via Node-RED. Em repouso, a carga cai de **200 W** para **40 W**, alcançando até **80% de economia energética**.
+2. **Sensor Virtual de Luminosidade via API Open-Meteo (Redução de CAPEX):** em vez de instalar e manter sensores físicos de luz (LDR/luxímetros) em áreas externas ou semiabertas, cruza o ciclo solar (`is_day`) com a cobertura de nuvens (`cloud_cover`). Quando há luz natural suficiente (`is_day == 1` e `cloud_cover < 70%`), o acionamento artificial é inibido; à noite ou em dias nublados/chuvosos (`cloud_cover` $\ge 70\%$), a iluminação é liberada para preservar a segurança.
 
-```mermaid
-flowchart TD
-    ESP["ESP32 no Wokwi"] <-->|"Eventos e comandos"| MQTT["Broker MQTT"]
-    MQTT <--> NR["Node-RED"]
-    API["Open-Meteo"] -->|Dados solares| NR
-    NR -->|Séries temporais| DB["InfluxDB"]
-    DB -->|Consultas SQL| GF["Grafana"]
+### Como a Solução Auxilia o Gerente do Estacionamento
+
+Mais do que automatizar lâmpadas, a arquitetura transforma telemetria operacional em indicadores acionáveis no Grafana:
+
+| Recurso / Indicador no Painel | Como Auxilia o Gerente | Impacto na Gestão e ODS 7 |
+|---|---|---|
+| **Semáforo de Economia (%)** | Limiares visuais (*thresholds*) destacam em verde operações acima de **70%** de economia. | Permite auditar em segundos se o estacionamento está cumprindo a meta de eficiência energética. |
+| **Economia em kWh e R$ (Tarifa B3)** | Converte a redução técnica de consumo em valor monetário real (tarifa comercial Grupo B — Subgrupo B3, referência ANEEL). | Traduz sustentabilidade em **retorno financeiro (payback)**, facilitando a justificativa de investimentos para a diretoria. |
+| **Consumo Inteligente vs. Convencional** | Contrasta a curva real sob demanda com a linha de base de 200 W contínuos. | Evidencia o desperdício evitado ao longo do tempo para relatórios gerenciais e auditorias ESG. |
+| **Tempo de Iluminação (Setor A vs. Setor B)** | Gráfico de barras horizontais (*Bar Gauge*) compara o tempo de acionamento entre zonas. | Identifica setores ociosos ou sobrecarregados, permitindo recalibrar o temporizador de 60 s ou redistribuir vagas rotativas/preferenciais. |
+| **Ocupação + Controle de Acesso** | Cruza o estado das vagas (`V1`–`V4`) com o fluxo de cancelas e sinalização automática (verde/vermelho). | Garante que a economia de energia não comprometa o fluxo de entrada/saída nem a segurança dos usuários. |
+| **Sensor Virtual (Open-Meteo)** | Monitora condições climáticas e período solar em tempo real no dashboard. | Apoia políticas de desligamento diurno em pavimentos abertos sem exigir compra ou manutenção de sensores físicos. |
+
+> **Governança e Segurança Operacional (*Fail-safe*):** em caso de perda de comunicação MQTT por mais de **10 segundos**, o ESP32 das vagas aciona automaticamente a iluminação dos dois setores para evitar áreas escuras; paralelamente, após **7 segundos** sem atualização de ocupação, o ESP32 das cancelas bloqueia a entrada e ativa a sinalização vermelha, evitando superlotação.
+
+---
+
+## 🏗️ Arquitetura do Sistema
+
+A solução utiliza **dois dispositivos ESP32** simulados no Wokwi, divididos por **área funcional** (cada placa reúne sensores e atuadores da mesma zona) e integrados via **MQTT**:
+
+```text
+┌─────────────────────────────┐         MQTT (HiveMQ)         ┌──────────────────────────────┐
+│  ESP32 1: esp32_vagas_01    │  andar/ocupadas (Retain) ───► │  ESP32 2: esp32_cancelas_01  │
+│  • 4 Chaves (V1..V4)        │                               │  • 2 Botões (Entrada/Saída)  │
+│  • 2 Relés + LEDs (Setor A/B)│                               │  • 2 Servomotores (Cancelas) │
+└──────────────┬──────────────┘                               │  • 1 Relé (Verde / Vermelho) │
+               │ sensor/vagas                                 └──────────────┬───────────────┘
+               │ ▲ atuador/setorA & setorB                                   │ sensor/catraca
+               ▼ │                                                           ▼
+       ┌────────────────────────────────────────────────────────────────────────────┐
+       │                          Node-RED (Orquestração)                           │
+       │  • Temporizador de 60s por setor   • Cálculo energético e financeiro (B3)  │
+       │  • API Open-Meteo como Sensor Virtual de Luminosidade (is_day + nuvens)    │
+       └─────────────────────────────────────┬──────────────────────────────────────┘
+                                             ▼
+                               ┌───────────────────────────┐
+                               │  InfluxDB Cloud Serverless│
+                               └─────────────┬─────────────┘
+                                             ▼
+                               ┌───────────────────────────┐
+                               │    Grafana (Dashboard)    │
+                               └───────────────────────────┘
 ```
 
-## Montagem do circuito no Wokwi
+### Componentes de Hardware (Wokwi)
 
-A simulação usa um ESP32 DevKitC V4, seis botões e quatro LEDs. Os LEDs brancos ficam acima dos botões das vagas do setor correspondente. Na catraca, o LED verde indica disponibilidade e o vermelho indica lotação.
+| Dispositivo | Entradas (Sensores) | Saídas (Atuadores) |
+|---|---|---|
+| **ESP32 Vagas** (`esp32_vagas_01`) | Chaves deslizantes `V1` (GPIO 25), `V2` (GPIO 26) — Setor A;<br>`V3` (GPIO 27), `V4` (GPIO 14) — Setor B | Relé A (GPIO 18) → LED branco Setor A ($220\ \Omega$);<br>Relé B (GPIO 19) → LED branco Setor B ($220\ \Omega$) |
+| **ESP32 Cancelas** (`esp32_cancelas_01`) | Botão Entrada (GPIO 32);<br>Botão Saída (GPIO 33) | Servo Entrada (GPIO 25); Servo Saída (GPIO 26);<br>Relé Sinalização (GPIO 21) → LED Verde `NO` / LED Vermelho `NC` ($220\ \Omega$) |
 
-| Área | Entradas | Saídas |
-| :--- | :--- | :--- |
-| Setor A (direita) | V1 no GPIO 25 e V2 no GPIO 26 | LED branco no GPIO 18 |
-| Setor B (esquerda) | V3 no GPIO 27 e V4 no GPIO 14 | LED branco no GPIO 19 |
-| Catraca | Entrada no GPIO 32 e saída no GPIO 33 | LED verde no GPIO 21 e vermelho no GPIO 22 |
+---
 
-Os botões usam `INPUT_PULLUP` e compartilham o GND. Cada LED tem um resistor de 220 Ω em série. Após 10 segundos de indisponibilidade do MQTT, o firmware acende a iluminação complementar dos dois setores como estado seguro.
+## 📁 Estrutura do Repositório
 
-## Regras de funcionamento
+```text
+mackestacionamento/
+├── wokwi/
+│   ├── vagas/
+│   │   ├── sketch.ino          # Firmware do esp32_vagas_01
+│   │   ├── diagram.json        # Circuito de vagas e relés (transistor: pnp)
+│   │   └── libraries.txt       # PubSubClient
+│   └── cancelas/
+│       ├── sketch.ino          # Firmware do esp32_cancelas_01
+│       ├── diagram.json        # Circuito de cancelas, servos e sinalização (transistor: pnp)
+│       └── libraries.txt       # PubSubClient, ESP32Servo
+├── nodered/
+│   └── flows.json              # Fluxo completo (MQTT, timer 60s, cálculo B3, Open-Meteo, InfluxDB)
+├── grafana/
+│   └── dashboard.json          # Exportação do dashboard operacional e ODS 7
+└── README.md
+```
 
-| Evento | Comportamento |
-| --- | --- |
-| Pressionar um botão de vaga | O firmware alterna o estado da vaga entre livre e ocupada e publica o evento com o setor correspondente. |
-| Pressionar entrada ou saída | O ESP32 publica um evento da catraca e o Node-RED atualiza a contagem correspondente. |
-| Movimento em um setor | O Node-RED aciona a iluminação complementar do setor por 60 segundos. |
-| Atualização da disponibilidade | O Node-RED envia o estado de acesso ao ESP32, que acende o LED verde ou vermelho. |
+---
 
-## Comunicação MQTT
+## ✅ Pré-requisitos
 
-O ESP32 se conecta à rede simulada `Wokwi-GUEST` e usa a biblioteca `PubSubClient` para trocar mensagens com o broker. Os tópicos usam o prefixo `Mackestacionamento/`.
+1. Navegador web com acesso ao **[Wokwi](https://wokwi.com/)** (gratuito).
+2. **[Node-RED](https://nodered.org/)** instalado localmente (`Node.js 18+`) ou hospedado em nuvem.
+3. Conta gratuita no **[InfluxDB Cloud Serverless](https://www.influxdata.com/)**.
+4. Conta gratuita no **[Grafana Cloud](https://grafana.com/)** (ou Grafana local).
 
-| Tópico | Direção | Conteúdo |
-| --- | --- | --- |
-| `sensor/catraca` | ESP32 → Node-RED | Evento de entrada ou saída |
-| `sensor/vagas` | ESP32 → Node-RED | Vaga, setor e estado de ocupação |
-| `atuador/setorA` e `atuador/setorB` | Node-RED → ESP32 | Comando de iluminação complementar do setor |
-| `atuador/acesso` | Node-RED → ESP32 | Estado de acesso, como `LIVRE` ou `LOTADO` |
+> **Broker MQTT:** o projeto utiliza o broker público `broker.hivemq.com` (porta `1883`, sem autenticação). Para isolar seus testes, basta alterar o prefixo `Mackestacionamento/` nos dois arquivos `sketch.ino` e no fluxo do Node-RED.
 
-## Dados e dashboard
+---
 
-O Node-RED registra eventos de ocupação, contagens da catraca, tempo de iluminação e consumo estimado no bucket `estacionamento_inteligente` do InfluxDB. O Grafana consulta os dados em SQL para exibir a disponibilidade de vagas e comparar os cenários de consumo.
+## 🚀 Passo a Passo para Rodar o Projeto
 
-A **Open-Meteo** fornece os horários de nascer e pôr do sol e o período do dia em São Paulo. Essas informações contextualizam os gráficos. Os comandos de iluminação são gerados a partir dos eventos de movimentação do estacionamento.
+### 1. Configurar o InfluxDB
 
-## Resultados da simulação
+1. Crie uma conta no **InfluxDB Cloud Serverless** e crie um **Bucket** (ex.: `mackestacionamento`).
+2. Em **API Tokens**, gere um token com permissão de leitura e escrita para esse bucket.
+3. Anote: **URL do servidor**, **Organization**, **Bucket** e **API Token**.
 
-No ciclo monitorado, a diferença estimada de consumo entre os dois cenários foi de **0,206 kWh**. A iluminação complementar ficou ligada por **149 s no setor A** e **85,4 s no setor B**. Os valores foram calculados com base na potência de referência e no tempo de acionamento registrado na simulação.
+As medições (*measurements*) gravadas pelo Node-RED serão: `eventos_vagas`, `fluxo_catraca`, `iluminacao`, `energia_estimada` e `contexto_api`.
 
-## Como reproduzir a simulação
+---
 
-1. **Wokwi**
-   * Abra o [circuito no Wokwi](https://wokwi.com/projects/482231220830610433). O circuito usa um único ESP32, e a aba `libraries.txt` inclui a biblioteca `PubSubClient`.
-   * Inicie a simulação e aguarde a mensagem `[MQTT] Conectado e inscrito nos tópicos dos atuadores.` no monitor serial.
-2. **Node-RED**
-   * Importe o arquivo `node-red/fluxo.json` na sua instância do Node-RED.
-   * Configure as credenciais do seu bucket `estacionamento_inteligente` (URL, Token e Organização) nos 5 nós `influxdb out`.
-   * Confira a configuração MQTT do fluxo. A simulação usa `broker.hivemq.com:1883` e o prefixo `Mackestacionamento/`.
-   * Clique em **Deploy** e dispare o `inject` da Open-Meteo para a primeira leitura solar.
-3. **Grafana**
-   * Configure o Data Source do **InfluxDB** utilizando **SQL** como linguagem de consulta.
-   * Importe o dashboard em `Grafana/` (as consultas SQL já estão configuradas sem a macro `$__timeFilter` e utilizam a transformação `Partition by values` para segmentação por tags).
-   * Ative o *auto-refresh* (ex.: `5s`).
-4. **Teste rápido**
-   * Pressione V1 ou V2 e confira o evento no monitor serial, a atualização da ocupação no dashboard e o acionamento do LED branco do setor A. Repita com V3 ou V4 para o setor B.
-   * Pressione os botões de entrada e saída e confira os eventos da catraca no monitor serial e os contadores no dashboard.
+### 2. Configurar e Rodar o Node-RED
 
-## Arquivos do repositório
+1. Caso rode localmente, instale e inicie o Node-RED:
+   ```bash
+   npm install -g --unsafe-perm node-red
+   node-red
+   ```
+   Acesse `http://localhost:1880`.
+2. Em **☰ → Manage palette → Install**, instale o pacote `node-red-contrib-influxdb`.
+3. Importe `nodered/flows.json` em **☰ → Import**.
+4. Abra os nós **`influxdb out`**, selecione a versão **2.0** (ou compatível com seu bucket) e insira sua **URL**, **Organization**, **Bucket** e **API Token**.
+5. Confira se os nós **`mqtt out`** de `Mackestacionamento/atuador/setorA` e `Mackestacionamento/atuador/setorB` estão com **`Retain: true`**.
+6. Clique em **Deploy**.
 
-| Pasta | Conteúdo |
-| --- | --- |
-| `ESP32/` | Firmware e circuito do Wokwi |
-| `node-red/` | Fluxo de automação e integrações |
-| `Grafana/` | Dashboard e consultas SQL |
-| `Docs/` | Artigo e imagens |
+---
 
-## Autores
+### 3. Executar as Simulações no Wokwi
 
-Desenvolvido como projeto acadêmico no curso de **Sistemas de Informação — Universidade Presbiteriana Mackenzie**.
+Os dois dispositivos **precisam rodar simultaneamente** (em duas abas do navegador):
 
-* **Eduardo Carmo** ([@Carmoso](https://github.com/Carmoso))
-* **Ana Clara Soares** ([@Aclssilva](https://github.com/Aclssilva))
-* **Isadora Piloto** ([@Dora136](https://github.com/Dora136))
+1. **Aba 1 — Vagas (`esp32_vagas_01`):**
+   * Carregue `wokwi/vagas/sketch.ino` e `diagram.json` no Wokwi.
+   * Em **Library Manager**, adicione `PubSubClient`.
+   * Clique em **Start Simulation** e aguarde `[MQTT] Conectado.` no Serial Monitor.
+2. **Aba 2 — Cancelas (`esp32_cancelas_01`):**
+   * Carregue `wokwi/cancelas/sketch.ino` e `diagram.json` no Wokwi.
+   * Em **Library Manager**, adicione `PubSubClient` e `ESP32Servo`.
+   * Clique em **Start Simulation** e aguarde `[MQTT] Conectado.` e `[STATUS] Ocupadas: 0`.
+
+> ⚠️ **Relés no Wokwi:** os firmwares acionam os módulos relé em nível lógico baixo (**`LOW`**). Nos arquivos `diagram.json`, mantenha `"transistor": "pnp"` nos três módulos `wokwi-relay-module`.
+
+---
+
+### 4. Configurar o Dashboard no Grafana
+
+1. Em **Connections → Data sources → Add data source → InfluxDB**, selecione **Query Language: SQL** e configure **URL**, **Database/Bucket** e **Token**.
+2. Importe `grafana/dashboard.json` em **Dashboards → New → Import** e vincule ao data source criado.
+3. As consultas SQL utilizam filtragem explícita (`IS NOT NULL`) para garantir integridade das séries em tempo real.
+
+---
+
+## 📡 Tópicos MQTT e Payloads
+
+| Tópico | Publicador | Assinante(s) | Retain | Exemplo de Payload |
+|---|---|---|---|---|
+| `Mackestacionamento/sensor/vagas` | `esp32_vagas_01` | Node-RED | Não | `{"dispositivo":"esp32_vagas_01","tipo_evento":"mudanca_vaga","vaga":"V1","setor":"A","estado":1,"sequencia":1}` |
+| `Mackestacionamento/andar/ocupadas` | `esp32_vagas_01` | `esp32_cancelas_01` | **Sim** | `0` a `4` (a cada mudança ou a cada 2 s) |
+| `Mackestacionamento/sensor/catraca` | `esp32_cancelas_01` | Node-RED | Não | `{"dispositivo":"esp32_cancelas_01","tipo_evento":"entrada","vaga":null,"estado":1,"sequencia":1}` |
+| `Mackestacionamento/atuador/setorA` | Node-RED | `esp32_vagas_01` | **Sim** | `1` / `0` |
+| `Mackestacionamento/atuador/setorB` | Node-RED | `esp32_vagas_01` | **Sim** | `1` / `0` |
+| `Mackestacionamento/atuador/acesso` | Node-RED | `esp32_cancelas_01` | Não | `{"acao":"liberar_acesso","evento":"entrada","estado":1}` |
+
+---
+
+## ⚡ Metodologia de Cálculo Energético, Financeiro e Sensor Virtual (ODS 7)
+
+### 1. Cálculo de Energia e Valoração Financeira (Tarifa B3)
+O Node-RED integra o consumo acumulado a cada mudança de estado dos setores ou a cada pulso periódico de 15 segundos:
+
+* **Cenário Convencional ($P_{\text{conv}}$):** **200 W** constantes (iluminação ininterrupta).
+* **Cenário Inteligente ($P_{\text{int}}$):** **40 W** fixos (20 W mínimos de segurança por setor) + **80 W** por setor ativo:
+  * Repouso (0 setores): **40 W** → **80% de economia**
+  * 1 setor ativo: **120 W**
+  * 2 setores ativos: **200 W**
+
+$$\Delta E_{\text{kWh}} = \frac{P_{\text{watts}} \times \Delta t_{\text{segundos}}}{3.600.000} \qquad \text{Economia (\%)} = \left(\frac{E_{\text{conv}} - E_{\text{int}}}{E_{\text{conv}}}\right) \times 100$$
+
+* **Economia Financeira ($\text{R\$}$):** calculada diretamente sobre a energia economizada ($\text{kWh}$) aplicando a tarifa convencional do **Grupo B (Subgrupo B3 — Comercial/Serviços, referência ANEEL)**.
+* **Semáforo de Conformidade (Meta 7.3):** no Grafana, o indicador `Economia (%)` usa *thresholds* visuais destacando em verde operações acima da meta de **70%** (atingindo **80%** nos ensaios).
+* **Carga por Setor:** o tempo de iluminação dos Setores A e B é exibido em **Bar Gauge** horizontal para facilitar a identificação de assimetrias e recalibração do temporizador de 60 s.
+
+### 2. Sensor Virtual de Luminosidade (API Open-Meteo)
+O Node-RED consulta a API **Open-Meteo** combinando ciclo solar (`is_day`) e cobertura de nuvens (`cloud_cover`, em %), dispensando sensores físicos de luminosidade (LDR/luxímetros) e reduzindo CAPEX:
+
+* **Luz natural suficiente** (`is_day == 1` e `cloud_cover < 70%`) → `permitir_iluminacao = 0` (inibe luminárias externas/perimetrais).
+* **Baixa luminosidade natural** (`is_day == 0` ou `cloud_cover >= 70%`) → `permitir_iluminacao = 1` (libera iluminação em períodos noturnos, nublados ou chuvosos).
+
+---
+
+## 🧪 Checklist de Testes e Regras de Negócio
+
+1. **Vaga livre (RN-02 / RN-03 / RN-04):** Com menos de 4 chaves ocupadas, o LED **verde (`DISPONÍVEL`)** acende nas Cancelas e o botão **ENTRADA** gira o servo a 90° por 3 segundos.
+2. **Estacionamento lotado (RN-03 / RN-04):** Acione `V1`, `V2`, `V3` e `V4` no ESP32 de Vagas. O LED nas Cancelas muda para **vermelho (`LOTADO`)** e o botão **ENTRADA** fica bloqueado.
+3. **Saída com andar lotado (RN-03):** Mesmo com o LED vermelho aceso, o botão **SAÍDA** continua liberando o servo de saída normalmente.
+4. **Iluminação por setor (RN-05 / RN-06):** Alterar `V1` ou `V2` liga o LED branco do **Setor A** por 60 s; alterar `V3` ou `V4` liga o LED branco do **Setor B** por 60 s.
+5. **Fail-safe de comunicação (RN-10):**
+   * Sem MQTT por **10 s**, o ESP32 de Vagas liga automaticamente os dois relés de iluminação.
+   * Sem atualização de `andar/ocupadas` por **7 s**, o ESP32 de Cancelas acende o LED vermelho e bloqueia a entrada.
+
+---
+
+## 🛠️ Solução de Problemas Comuns
+
+* **Botão de entrada não mexe o servo:** Verifique se o ESP32 de **Vagas** está rodando ao mesmo tempo e conectado ao MQTT, com pelo menos uma vaga livre.
+* **LEDs funcionam invertidos:** Confira se todos os módulos relé nos arquivos `diagram.json` estão com `"transistor": "pnp"`.
+* **Simulação lenta no Wokwi:** Garanta que `mqtt.setKeepAlive(60)` esteja configurado e que o tópico `andar/ocupadas` publique com `retain = true`.
+* **Dashboard sem dados:** Confira no **Debug** do Node-RED se há erro HTTP 401 no InfluxDB e ajuste o intervalo de tempo no Grafana (ex.: `Last 30 minutes`).
