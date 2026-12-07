@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "author": "Mackestacionamento",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 56, "left": 0, "attrs": {} },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnentrada",
+      "top": 15.8,
+      "left": -259.2,
+      "attrs": { "color": "green" }
+    },
+    { "type": "wokwi-servo", "id": "servoentrada", "top": 65.2, "left": -268.8, "attrs": {} },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnsaida",
+      "top": 169.4,
+      "left": -259.2,
+      "attrs": { "color": "blue" }
+    },
+    { "type": "wokwi-servo", "id": "servosaida", "top": 228.4, "left": -268.8, "attrs": {} },
+    {
+      "type": "wokwi-led",
+      "id": "disponivel",
+      "top": -19,
+      "left": 252,
+      "attrs": { "color": "green" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "rdisponivel",
+      "top": 32,
+      "left": 225,
+      "attrs": { "value": "220" }
+    },
+    { "type": "wokwi-led", "id": "lotado", "top": -19, "left": 366, "attrs": { "color": "red" } },
+    {
+      "type": "wokwi-resistor",
+      "id": "rlotado",
+      "top": 32,
+      "left": 339,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-relay-module",
+      "id": "releSinalizacao",
+      "top": 108,
+      "left": 240,
+      "attrs": { "transistor": "pnp" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "textoentrada",
+      "top": -27,
+      "left": -268,
+      "attrs": { "text": "ENTRADA" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "textosaida",
+      "top": 220.8,
+      "left": -249.6,
+      "attrs": { "text": "SAÍDA" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "textodisp",
+      "top": -63,
+      "left": 226,
+      "attrs": { "text": "DISPONÍVEL" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "textolot",
+      "top": -63,
+      "left": 350,
+      "attrs": { "text": "LOTADO" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "esp:32", "btnentrada:2.r", "#34a985", [ "h-105", "*", "v14" ] ],
+    [ "esp:25", "servoentrada:PWM", "#e69d36", [ "h-85", "*", "h14" ] ],
+    [ "esp:33", "btnsaida:2.r", "#34a985", [ "h-66", "*", "v14" ] ],
+    [ "esp:26", "servosaida:PWM", "#e69d36", [ "h-46", "*", "h14" ] ],
+    [ "btnentrada:1.l", "servoentrada:GND", "#7d8793", [ "h-24", "*", "h-20" ] ],
+    [ "btnsaida:1.l", "servosaida:GND", "#7d8793", [ "h-24", "*", "h-20" ] ],
+    [ "servoentrada:GND", "servosaida:GND", "#7d8793", [ "h-36", "*", "h-36" ] ],
+    [ "servosaida:GND", "esp:GND.1", "#7d8793", [ "v65", "*", "h-22" ] ],
+    [ "servoentrada:V+", "servosaida:V+", "#db5353", [ "h-52", "*", "h-52" ] ],
+    [ "servosaida:V+", "esp:5V", "#db5353", [ "v52", "*", "v24" ] ],
+    [ "esp:21", "releSinalizacao:IN", "#468cd1", [ "h36", "*", "h-22" ] ],
+    [ "esp:5V", "releSinalizacao:VCC", "#db5353", [ "v38", "h126", "*", "h-32" ] ],
+    [ "releSinalizacao:VCC", "releSinalizacao:COM", "#db5353", [ "v53", "*", "v53" ] ],
+    [ "esp:GND.1", "releSinalizacao:GND", "#7d8793", [ "v52", "h122", "*", "h-16" ] ],
+    [ "releSinalizacao:NO", "rdisponivel:1", "#34a985", [ "h65", "v-68", "*", "h-18" ] ],
+    [ "releSinalizacao:NC", "rlotado:1", "#db5353", [ "h32", "v-48", "*", "h-12" ] ],
+    [ "rdisponivel:2", "disponivel:A", "#34a985", [] ],
+    [ "rlotado:2", "lotado:A", "#db5353", [] ],
+    [ "disponivel:C", "lotado:C", "#7d8793", [ "v14", "*", "v14" ] ],
+    [ "lotado:C", "releSinalizacao:GND", "#7d8793", [ "h55", "v155", "*", "h-45" ] ]
+  ],
+  "dependencies": {}
+}
